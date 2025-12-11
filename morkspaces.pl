@@ -32,8 +32,7 @@ match('&mork', Pattern, OutPattern, Result) :- !, Pattern_Template = [Pattern, O
                                     mork("mm2-exec", St, _).
 
 %Init MORK:
-:- working_directory(Cwd, Cwd),
-   atomic_list_concat([Cwd, '/mork_ffi/morklib.so'], LibPath),
+:- library('mork_ffi', 'morklib.so', LibPath),
    use_foreign_library(LibPath),
    current_predicate(mork/3)
    -> writeln("MORK init: done")
