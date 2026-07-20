@@ -12,13 +12,15 @@
                                          mork("remove-atoms", S, _).
 
 %Match for pattern:
-match('&mork', Pattern, OutPattern, Result) :- !, Pattern_Template = [Pattern, OutPattern],
+match('&mork', Pattern, OutPattern, Result) :- !, Pattern_Template = [Pattern, Pattern],
                                                   swrite(Pattern_Template, MorkPat),
                                                   mork("match", MorkPat, Temp),
                                                   split_string(Temp, "\n", "", Raw),
                                                   exclude(==(""), Raw, Lines),
                                                   maplist(sread, Lines, Values),
-                                                  member(Result, Values).
+                                                  member(MatchedPattern, Values),
+                                                  Pattern = MatchedPattern,
+                                                  Result = OutPattern.
 
 %Get all atoms in space, irregard of arity:
 'get-atoms'('&mork', Pattern) :- !, mork("get-atoms", "", Temp),
