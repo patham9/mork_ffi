@@ -50,21 +50,26 @@ fn parse_sexpr(s: &Space, r: &[u8], buf: &mut [u8]) -> Result<(Expr, usize), Par
     })
 }
 
-//Expects `sexpr` to be a tuple `(<pattern> <template>)`
-fn dump_sexpr<W: std::io::Write>(
+//Expects `sexpr` to be a tuple `(<pattern> <template>)`.
+fn parse_query(
     s: &Space,
     sexpr: &[u8],
     parsebuf: &mut [u8],
-    outbuf: &mut W,
-) -> Result<usize, ParserError> {
-    let (qexpr, _used) = parse_sexpr(&s, sexpr, parsebuf)?;
+) -> Result<Option<(Expr, Expr)>, ParserError> {
+    let (qexpr, _used) = parse_sexpr(s, sexpr, parsebuf)?;
     let mut ez = ExprZipper::new(qexpr);
-    assert!(ez.next_child());
+    if !ez.next_child() {
+        return Ok(None);
+    }
     let pattern = ez.subexpr();
-    assert!(ez.next_child());
+    if !ez.next_child() {
+        return Ok(None);
+    }
     let template = ez.subexpr();
-    assert!(!ez.next_child());
-    Ok(s.dump_sexpr(pattern, template, outbuf))
+    if ez.next_child() {
+        return Ok(None);
+    }
+    Ok(Some((pattern, template)))
 }
 
 fn write_output(outbuf: &mut Vec<u8>, bytes: &[u8]) -> RustBuffer {
@@ -224,12 +229,21 @@ pub extern "C" fn rust_mork(command: *const c_char, input: *const c_char) -> Rus
                 return;
             }
             let mut parsebuf = [0u8; 4096];
+            let (pattern, template) = match parse_query(&s.space, inp, &mut parsebuf) {
+                Ok(Some(parts)) => parts,
+                Ok(None) => {
+                    result = write_output(&mut outbuf, b"ERR: invalid query tuple");
+                    return;
+                }
+                Err(_) => {
+                    result = write_output(&mut outbuf, b"ERR: parse failed");
+                    return;
+                }
+            };
             outbuf.clear();
             //Now dump the query results into the outbut buffer:
-            match dump_sexpr(&s.space, inp, &mut parsebuf, &mut *outbuf) {
-                Ok(_) => result = output_existing_buffer(&outbuf),
-                Err(_) => result = write_output(&mut outbuf, b"ERR: parse failed"),
-            }
+            s.space.dump_sexpr(pattern, template, &mut *outbuf);
+            result = output_existing_buffer(&outbuf);
         } else {
             result = null_buffer();
         }
@@ -261,5 +275,25 @@ mod tests {
         assert!(after.contains("(friend sam tim)\n"));
         assert!(after.contains("(friend sam joe)\n"));
         assert!(state.pending_atoms.is_empty());
+    }
+
+    #[test]
+    fn match_queries_require_exactly_pattern_and_template() {
+        let space = Space::new();
+        let mut buffer = [0u8; 4096];
+
+        assert!(
+            parse_query(&space, b"((friend $x) (friend $x))", &mut buffer)
+                .unwrap()
+                .is_some()
+        );
+        assert!(parse_query(&space, b"(friend)", &mut buffer)
+            .unwrap()
+            .is_none());
+        assert!(
+            parse_query(&space, b"((friend $x) (friend $x) extra)", &mut buffer)
+                .unwrap()
+                .is_none()
+        );
     }
 }
