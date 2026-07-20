@@ -2,10 +2,11 @@
 :- multifile 'add-atom'/3.
 :- multifile 'remove-atom'/3.
 :- multifile 'get-atoms'/2.
+:- multifile 'mork-flush'/2.
 
 %Add an atom to the space:
 'add-atom'('&mork', Atom, true) :- !, swrite(Atom, S),
-                                      mork("add-atoms", S, _).
+                                      mork("queue-atom", S, "OK: queued").
 
 %Remove all same atoms:
 'remove-atom'('&mork', Atom, true) :- !, swrite(Atom, S),
@@ -32,6 +33,9 @@ match('&mork', Pattern, OutPattern, Result) :- !, Pattern_Template = [Pattern, P
 %Execute MM2 calculus
 'mm2-exec'('&mork', Steps, true) :- number_string(Steps, St),
                                     mork("mm2-exec", St, _).
+
+%Make queued additions visible without performing another operation.
+'mork-flush'('&mork', true) :- !, mork("flush", "", "OK: flushed").
 
 %Init MORK:
 :- library('mork_ffi', 'morklib.so', LibPath),
