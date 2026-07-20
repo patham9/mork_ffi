@@ -1,8 +1,12 @@
 #include <SWI-Prolog.h>
 #include <string.h>
 
-extern char *rust_mork(const char *command, const char *input);
-extern void  rust_string_free(char *ptr);
+typedef struct rust_buffer_t {
+    const char *ptr;
+    size_t len;
+} rust_buffer_t;
+
+extern rust_buffer_t rust_mork(const char *command, const char *input);
 
 // pl_mork(+In, -Out)
 static foreign_t pl_mork(term_t a0, term_t a1, term_t a2)
@@ -19,14 +23,12 @@ static foreign_t pl_mork(term_t a0, term_t a1, term_t a2)
     {
         return FALSE;
     }
-    char *res = rust_mork(command, in);
-    if(!res)
+    rust_buffer_t res = rust_mork(command, in);
+    if(!res.ptr)
     {
         return FALSE;
     }
-    int ok = PL_unify_chars(a2, PL_STRING|REP_UTF8, (size_t)-1, res);
-    rust_string_free(res);
-    return ok;
+    return PL_unify_chars(a2, PL_STRING|REP_UTF8, res.len, res.ptr);
 }
 
 // Called by SWI-Prolog on load
